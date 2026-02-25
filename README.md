@@ -11,7 +11,7 @@ A standalone React hooks library for utilizing a GitHub repository as a serverle
 
 ## Installation
 ```bash
-npm install ./libs/react-github-backend
+bun install react-github-backend
 ```
 
 ## Setup (Provider)
@@ -23,10 +23,10 @@ import { GitHubProvider } from "react-github-backend";
 function App() {
   return (
     <GitHubProvider config={{
-      githubClientId: "YOUR_CLIENT_ID",
+      githubClientId: "YOUR_CLIENT_ID", // Optional
       repoOwner: "your-username",
       repoName: "your-repo",
-      branch: "main",
+      branch: "main", // Optional
       authServer: "https://auth.mavo.io" // Optional
     }}>
       <YourApp />
