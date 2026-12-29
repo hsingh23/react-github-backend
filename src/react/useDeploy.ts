@@ -1,4 +1,4 @@
-import { useState, useCallback, useRef } from 'react';
+import { useState, useCallback, useEffect, useRef } from 'react';
 import { useGitHubContext } from './provider';
 import { useAuth } from './useAuth';
 import { getLatestCommitStatus } from '../core/netlify';
@@ -14,6 +14,11 @@ export function useDeploy() {
 
     const intervalRef = useRef<ReturnType<typeof setInterval> | null>(null);
 
+    useEffect(() => () => {
+        if (intervalRef.current) clearInterval(intervalRef.current);
+        intervalRef.current = null;
+    }, []);
+
     const startTracking = useCallback(() => {
         if (!token) return;
 
@@ -23,9 +28,9 @@ export function useDeploy() {
         if (intervalRef.current) clearInterval(intervalRef.current);
 
         let attempts = 0;
-        const MAX_ATTEMPTS = 60; // Max 60 seconds (1 poll/sec) before timeout
+        const MAX_ATTEMPTS = 60; // About 90 seconds before timeout
 
-        intervalRef.current = setInterval(async () => {
+        const interval = setInterval(async () => {
             try {
                 attempts++;
                 if (attempts > MAX_ATTEMPTS) {
@@ -37,6 +42,8 @@ export function useDeploy() {
                 }
 
                 const result = await getLatestCommitStatus(config, token);
+                // A slow answer can arrive after a newer poll or a reset ended the tracking.
+                if (intervalRef.current !== interval) return;
 
                 // Netlify reports status contexts on commits. 
                 // Before Netlify picks it up, the state might just be 'pending' from other checks
@@ -60,6 +67,7 @@ export function useDeploy() {
                 console.warn("Deploy track poll failed", err);
             }
         }, 1500); // Check every 1.5 seconds
+        intervalRef.current = interval;
 
     }, [config, token]);
 

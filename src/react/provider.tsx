@@ -1,8 +1,10 @@
-import { createContext, useContext, ReactNode, useState } from 'react';
+import { createContext, useContext, ReactNode, useMemo, useState } from 'react';
 import { ClientConfig } from '../types';
+import { useAuthState } from './authState';
 
 interface GitHubContextValue {
     config: ClientConfig;
+    auth: ReturnType<typeof useAuthState>;
 }
 
 const GitHubContext = createContext<GitHubContextValue | null>(null);
@@ -12,9 +14,11 @@ export interface GitHubProviderProps {
     children: ReactNode;
 }
 
-export function GitHubProvider({ config, children }: GitHubProviderProps) {
+export function GitHubProvider({ config: initialConfig, children }: GitHubProviderProps) {
     // Ensure we don't accidentally mutate or re-reference unless prop changes
-    const [value] = useState<GitHubContextValue>({ config });
+    const [config] = useState(initialConfig);
+    const auth = useAuthState(config);
+    const value = useMemo(() => ({ config, auth }), [config, auth]);
 
     return (
         <GitHubContext.Provider value={value}>
