@@ -1,4 +1,5 @@
 import { GitHubUser, ClientConfig, CommitFile, TreeEntry } from "../types";
+import { encodePath } from "./utils";
 
 const API = "https://api.github.com";
 
@@ -18,21 +19,30 @@ export async function getUser(token: string): Promise<GitHubUser> {
     return res.json();
 }
 
+function decodeBase64(base64: string): string {
+    const bytes = Uint8Array.from(atob(base64.replace(/\n/g, "")), (c) => c.charCodeAt(0));
+    return new TextDecoder("utf-8", { ignoreBOM: true }).decode(bytes);
+}
+
 export async function getFileContent(
     config: ClientConfig,
     token: string,
     path: string
 ): Promise<{ content: string; sha: string }> {
+    const baseUrl = `${API}/repos/${config.repoOwner}/${config.repoName}`;
+    const ref = config.branch ? `?ref=${encodeURIComponent(config.branch)}` : "";
     const res = await fetch(
-        `${API}/repos/${config.repoOwner}/${config.repoName}/contents/${path}`,
+        `${baseUrl}/contents/${encodePath(path)}${ref}`,
         { headers: { ...headers(token), "If-None-Match": "" } }
     );
     if (!res.ok) throw new Error(`Failed to fetch ${path}`);
-    const data = await res.json();
-    const content = typeof window !== 'undefined' ?
-        atob(data.content.replace(/\\n/g, "")) :
-        Buffer.from(data.content, 'base64').toString('utf8');
-    return { content, sha: data.sha };
+    const { sha, content, encoding } = await res.json();
+    if (encoding === "base64") return { content: decodeBase64(content), sha };
+
+    // Over 1 MB the contents API leaves the content out; the blob has it.
+    const blobRes = await fetch(`${baseUrl}/git/blobs/${sha}`, { headers: headers(token) });
+    if (!blobRes.ok) throw new Error(`Failed to fetch ${path}`);
+    return { content: decodeBase64((await blobRes.json()).content), sha };
 }
 
 export async function batchCommit(
@@ -48,7 +58,8 @@ export async function batchCommit(
 
     try {
         onProgress?.("Getting latest commit...");
-        const refRes = await fetch(`${baseUrl}/git/refs/heads/${branch}`, { headers: h });
+        // GitHub lets browsers reuse this response for 60s, which would build on a stale commit.
+        const refRes = await fetch(`${baseUrl}/git/refs/heads/${branch}`, { headers: h, cache: "no-store" });
         if (!refRes.ok) throw new Error("Failed to fetch branch ref");
         const refData = await refRes.json();
         const latestCommitSha = refData.object.sha;
@@ -64,13 +75,10 @@ export async function batchCommit(
             if (file.content === null) {
                 tree.push({ path: file.path, mode: "100644", type: "blob", sha: null });
             } else {
-                const isBase64 = file.content.startsWith("data:");
-                let encoding = "utf-8";
-                let content = file.content;
-                if (isBase64) {
-                    encoding = "base64";
-                    content = content.split(",")[1];
-                }
+                // Only a real base64 data URL: a text file may start with "data:" too (YAML).
+                const dataUrlPrefix = /^data:[^,\n]*;base64,/.exec(file.content)?.[0];
+                const encoding = dataUrlPrefix ? "base64" : "utf-8";
+                const content = file.content.slice(dataUrlPrefix?.length ?? 0);
                 const blobRes = await fetch(`${baseUrl}/git/blobs`, {
                     method: "POST",
                     headers: { ...h, "Content-Type": "application/json" },

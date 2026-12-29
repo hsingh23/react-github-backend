@@ -10,11 +10,11 @@ verbatim).
 ```bash
 bun install          # install dependencies
 bun run build        # vite build -> dist/ (ESM + CJS + .d.ts)
-bun run test         # stub — exits 1, no test suite exists yet
+bun run test         # bun test — covers src/core, no hook tests yet
 ```
 
-There is no dev server or test harness; the library is consumed by building
-`dist/` and importing it from an app (that is the real integration test).
+There is no dev server; the library is consumed by building `dist/` and
+importing it from an app (that is the real integration test).
 
 ## Architecture Map
 
@@ -44,12 +44,13 @@ Two layers under `src/`, both re-exported flat by `src/index.ts`:
     query) and `getLocalUrl` (strips a leading `public/` to make an app-local
     path).
 - **`src/react/` — React bindings.**
-  - `provider.tsx` — `GitHubProvider` holds `ClientConfig` in a single
-    context (memoized once via `useState` initializer); all hooks throw
-    outside it.
-  - `useAuth.ts` — seeds state from `localStorage`, revalidates the stored
+  - `provider.tsx` — `GitHubProvider` holds `ClientConfig` (memoized once
+    via `useState` initializer) and the login in a single context; all hooks
+    throw outside it.
+  - `useAuth.ts`, `authState.ts` — seeds state from `localStorage`, revalidates the stored
     token with `getUser` on mount (clears it on 401), exposes
-    `login`/`logout`.
+    `login`/`logout`. The state lives in the provider, so a login or
+    logout reaches every hook.
   - `useGitHub.ts` — `readFile`, `commitFiles` (both reject without a token),
     plus the URL resolvers and an `isReady` flag.
   - `useDeploy.ts` — state machine `IDLE | WAITING_FOR_TRIGGER | BUILDING |
@@ -77,10 +78,8 @@ Two layers under `src/`, both re-exported flat by `src/index.ts`:
   it being used; don't remove it without checking consumers.
 - `package.json` has `"type": "commonjs"` while the source is ESM/TS — Vite
   handles the output formats; don't "fix" this by hand.
-- Comments vs. behavior: `useDeploy.ts` says "Max 60 seconds (1 poll/sec)"
-  but the interval is 1500 ms — the real timeout is ~90 s. Any `pending`
-  combined status counts as "building", even before Netlify picks the commit
-  up.
+- Any `pending` combined status counts as "building", even before Netlify picks
+  the commit up.
 - `compressImage` always converts to JPEG (transparency loss) — intended.
 - Tokens live in `localStorage`, not cookies: the `auth.mavo.io` bridge
   communicates via popup `postMessage` and standard storage; do not switch
@@ -88,8 +87,9 @@ Two layers under `src/`, both re-exported flat by `src/index.ts`:
 - A fallback OAuth client id is hardcoded in `src/core/auth.ts` when
   `githubClientId` is omitted. It is a public client id (not a secret), but
   prefer configuring your own.
-- `getFileContent` uses the contents API (1 MB file limit) and expects the
-  caller to know the path; no directory listing is implemented.
+- `getFileContent` reads from `config.branch` and expects the caller to know the
+  path; no directory listing is implemented. Files over 1 MB come from the blob
+  API, because the contents API leaves their content out.
 
 ## Verifying Changes
 

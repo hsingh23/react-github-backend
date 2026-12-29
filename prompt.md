@@ -65,8 +65,8 @@ Core functions (`src/core/`):
   localStorage keys `rgb_github_token`, `rgb_github_user`.
 - `getUser(token)` — `GET /user`.
 - `getFileContent(config, token, path)` — contents API with
-  `If-None-Match: ""` (cache bust); returns `{ content, sha }`; decodes
-  base64 via `atob` in browser, `Buffer` in Node.
+  `If-None-Match: ""` (cache bust) at `config.branch`; returns
+  `{ content, sha }`; decodes base64 to UTF-8 text; over 1 MB it reads the blob.
 - `batchCommit(config, token, files, message, onProgress?)` — atomic write
   (see design decision D2).
 - `getLatestCommitStatus(config, token)` — branch tip sha + combined status;

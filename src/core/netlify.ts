@@ -18,14 +18,16 @@ export async function getLatestCommitStatus(
 
     const baseUrl = `${API}/repos/${config.repoOwner}/${config.repoName}`;
 
+    // GitHub lets browsers reuse both responses for 60s, which would report the previous commit's
+    // deploy as this one's.
     // 1. Get the latest commit SHA for the target branch
-    const refRes = await fetch(`${baseUrl}/git/refs/heads/${config.branch}`, { headers: h });
+    const refRes = await fetch(`${baseUrl}/git/refs/heads/${config.branch}`, { headers: h, cache: "no-store" });
     if (!refRes.ok) throw new Error("Failed to fetch branch ref");
     const refData = await refRes.json();
     const latestCommitSha = refData.object.sha;
 
     // 2. Poll the statuses endpoint for that commit
-    const statusRes = await fetch(`${baseUrl}/commits/${latestCommitSha}/status`, { headers: h });
+    const statusRes = await fetch(`${baseUrl}/commits/${latestCommitSha}/status`, { headers: h, cache: "no-store" });
     if (!statusRes.ok) throw new Error("Failed to fetch commit statuses");
     const statusData = await statusRes.json();
 

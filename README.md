@@ -56,7 +56,7 @@ function App() {
       githubClientId: "YOUR_CLIENT_ID", // Optional (a fallback is built in)
       repoOwner: "your-username",
       repoName: "your-repo",
-      branch: "main",                   // Optional
+      branch: "main",                   // Read from and committed to
       authServer: "https://auth.mavo.io" // Optional
     }}>
       <YourApp />
@@ -92,8 +92,8 @@ const { content, sha } = await readFile("public/data.json");
 // perform an atomic commit:
 await commitFiles(
   [
-    { path: "public/data.json", content: btoa("new content") },
-    { path: "public/image.jpg", content: base64ImageData },
+    { path: "public/data.json", content: JSON.stringify(data) }, // plain text, not base64
+    { path: "public/image.jpg", content: await fileToBase64(file) }, // data: URL
   ],
   "Update my database",
   (progressMessage) => console.log(progressMessage) // optional
@@ -106,8 +106,8 @@ const url = resolveUrl("public/image.jpg", cacheBuster);
 const local = resolveLocal("public/image.jpg"); // "/image.jpg"
 ```
 
-`content: null` in a `CommitFile` deletes the file. Content strings starting
-with `data:` are treated as base64 payloads.
+`content: null` in a `CommitFile` deletes the file. Base64 data URLs
+(`data:<type>;base64,...`) are stored as binary, anything else as UTF-8 text.
 
 ### `useDeploy()`
 
@@ -121,7 +121,7 @@ const { deployState, errorMessage, startTracking, resetTracking } = useDeploy();
 
 ## Utility Functions
 
-- `compressImage(file, { maxWidth: 1800, quality: 0.8 })` — compresses and
+- `compressImage(file, maxWidth = 1800, quality = 0.8)` — compresses and
   resizes browser `File` blobs via canvas (always emits JPEG).
 - `fileToBase64(file)` — converts a file into a base64 data-URL string.
 
@@ -138,8 +138,9 @@ src/
     images.ts           # compressImage, fileToBase64
     utils.ts            # getCdnUrl (jsDelivr), getLocalUrl (public/ -> /)
   react/
-    provider.tsx        # GitHubProvider context (holds ClientConfig)
-    useAuth.ts          # OAuth state, token validation, login/logout
+    provider.tsx        # GitHubProvider context (holds ClientConfig and the login)
+    authState.ts        # OAuth state, token validation, login/logout
+    useAuth.ts          # the provider's login
     useGitHub.ts        # readFile, commitFiles, resolveUrl, resolveLocal
     useDeploy.ts        # deploy tracking state machine
 ```
@@ -155,6 +156,7 @@ TypeScript, React 19, Vite 7 (library mode, dual CJS/ESM + `.d.ts` via
 ```bash
 bun install
 bun run build   # vite build -> dist/
+bun run test    # bun's built-in runner, covers src/core
 ```
 
 ## Further Reading
